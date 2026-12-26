@@ -8,18 +8,18 @@
     * { box-sizing: border-box; font-family: 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif; }
     body { margin: 0; background: #F3F4F6; color: #1F2937; }
     header {
-      background: #4F46E5; color: #fff; padding: 16px 24px;
+      background: #FFC8C8; color: #3B2828; padding: 16px 24px;
       display: flex; justify-content: space-between; align-items: center;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
     }
     header h1 { margin: 0; font-size: 20px; }
-    .status { font-size: 13px; color: #C8E6C9; margin-top: 4px; }
-    .status.error { color: #FFCDD2; }
+    .status { font-size: 13px; color: #047857; margin-top: 4px; font-weight: bold; }
+    .status.error { color: #B91C1C; }
     .header-actions button {
-      background: rgba(255,255,255,0.2); color: #fff; border: none;
+      background: rgba(59,40,40,0.12); color: #3B2828; border: none;
       padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: bold; margin-left: 8px;
     }
-    .header-actions button:hover { background: rgba(255,255,255,0.3); }
+    .header-actions button:hover { background: rgba(59,40,40,0.22); }
     .container { max-width: 960px; margin: 24px auto; padding: 0 16px; }
     .card {
       background: #fff; border-radius: 14px; padding: 20px; margin-bottom: 16px;
@@ -37,6 +37,10 @@
     .badge {
       background: #D1FAE5; color: #065F46; padding: 6px 14px;
       border-radius: 999px; font-weight: bold; font-size: 14px;
+    }
+    .tag-routine {
+      background: #EEF2FF; color: #4F46E5; font-size: 11px;
+      padding: 2px 6px; border-radius: 6px; font-weight: bold; margin-left: 6px;
     }
     .btn {
       background: #4F46E5; color: #fff; border: none; padding: 10px 16px;
@@ -107,9 +111,9 @@
   const PINS = { admin: "7426", hajun: "4569", bomi: "9632" };
 
   let state = {
-    screen: "home", // home, child_pin, child, admin_pin, admin
+    screen: "home",
     selectedChildId: "",
-    viewMode: "day", // day, month, year
+    viewMode: "day",
     selectedDate: getToday(),
     selectedMonth: getToday().slice(0, 7),
     selectedYear: Number(getToday().slice(0, 4)),
@@ -123,6 +127,7 @@
       rewardPerTask: 200,
       cheerMessage: "오늘도 화이팅! 숙제 끝내고 편하게 쉬자 😊",
       tasks: [],
+      routines: [],
       monthlySettlements: []
     }
   };
@@ -131,26 +136,22 @@
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
-
   function shiftDate(dateStr, days) {
     const [y, m, d] = dateStr.split('-').map(Number);
     const dt = new Date(y, m - 1, d + days);
     return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
   }
-
   function shiftMonth(monthStr, delta) {
     const [y, m] = monthStr.split('-').map(Number);
     const dt = new Date(y, m - 1 + delta, 1);
     return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
   }
-
   function isEditable(dateStr) {
     const today = new Date(getToday() + "T00:00:00");
     const target = new Date(dateStr + "T00:00:00");
     const diffDays = Math.floor((today - target) / (1000 * 60 * 60 * 24));
     return diffDays >= 0 && diffDays <= 3;
   }
-
   function setStatus(msg, isErr = false) {
     const el = document.getElementById("syncStatus");
     el.textContent = msg;
@@ -164,6 +165,7 @@
       const json = await res.json();
       if (json.ok && json.data) {
         state.data = json.data;
+        if (!state.data.routines) state.data.routines = [];
         setStatus("시트 연결됨 ✓");
         render();
       } else {
@@ -185,6 +187,7 @@
       const json = await res.json();
       if (json.ok && json.data) {
         state.data = json.data;
+        if (!state.data.routines) state.data.routines = [];
         setStatus("저장 완료 ✓");
         render();
         return true;
@@ -200,14 +203,10 @@
     }
   }
 
-  function goHome() {
-    state.screen = "home";
-    render();
-  }
+  function goHome() { state.screen = "home"; render(); }
 
   function render() {
-    const btnHome = document.getElementById("btnHome");
-    btnHome.style.display = state.screen === "home" ? "none" : "inline-block";
+    document.getElementById("btnHome").style.display = state.screen === "home" ? "none" : "inline-block";
     const app = document.getElementById("app");
     const today = getToday();
 
@@ -235,7 +234,7 @@
         <div class="grid-2">${cards}</div>
         <div style="margin-top:20px;">
           <button class="btn-outline" style="width:100%; padding:14px;" onclick="state.screen='admin_pin'; render();">
-            🔐 부모님 관리자 모드 (일별 숙제 등록 / 월 정산)
+            🔐 부모님 관리자 모드 (일별 숙제 / 루틴 / 월 정산)
           </button>
         </div>
       `;
@@ -295,7 +294,7 @@
             <div class="task-left" onclick="${editable ? `toggleTask('${t.id}', ${!t.done})` : ''}">
               <input type="checkbox" ${t.done ? 'checked' : ''} ${editable ? '' : 'disabled'} onclick="event.stopPropagation(); ${editable ? `toggleTask('${t.id}', this.checked)` : ''}" />
               <div>
-                <div style="font-weight:bold;">${t.title}</div>
+                <div style="font-weight:bold;">${t.title}${t.isRoutine ? '<span class="tag-routine">매일</span>' : ''}</div>
                 ${t.done && t.doneAt ? `<div style="font-size:12px; color:#059669;">완료: ${t.doneAt} (+${state.data.rewardPerTask}원)</div>` : ''}
               </div>
             </div>
@@ -363,13 +362,22 @@
         <div class="grid-2">${months}</div>
       `;
     }
-
     app.innerHTML = tabs + body;
   }
 
   function renderAdminScreen(app) {
     const thisMonth = state.adminDate.slice(0, 7);
     const dayTasks = state.data.tasks.filter(t => t.date === state.adminDate);
+
+    const routineRows = (state.data.routines || []).length === 0
+      ? `<div class="muted">등록된 매일 반복 루틴이 없습니다.</div>`
+      : state.data.routines.map(r => {
+          const name = (state.data.children.find(c => c.id === r.childId) || {}).name || r.childId;
+          return `<div class="row-flex" style="justify-content:space-between; margin-bottom:6px;">
+            <span><strong>[${name}]</strong> ${r.title}</span>
+            <button class="btn-danger" onclick="deleteRoutine('${r.id}')">루틴 삭제</button>
+          </div>`;
+        }).join("");
 
     const settleRows = state.data.children.map(c => {
       const done = state.data.tasks.filter(t => t.childId === c.id && t.date.startsWith(thisMonth) && t.done).length;
@@ -389,7 +397,7 @@
           return `
             <div class="task-row">
               <div>
-                <strong>[${name}] ${t.title}</strong>
+                <strong>[${name}] ${t.title}</strong>${t.isRoutine ? '<span class="tag-routine">매일</span>' : ''}
                 <div class="muted">${t.date} · ${t.done ? '완료' : '진행중'}</div>
               </div>
               <button class="btn-danger" ${editable ? '' : 'disabled'} onclick="deleteTask('${t.id}','${t.date}')">
@@ -410,6 +418,15 @@
           <input type="text" id="newTaskTitle" placeholder="숙제 내용 (예: DYB 단어 암기)" onkeydown="if(event.key==='Enter') addTask()" />
           <button class="btn" style="white-space:nowrap;" onclick="addTask()">추가</button>
         </div>
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:14px;">
+          <input type="checkbox" id="isRoutineChk" />
+          <span>매일 반복 루틴으로 등록 (다음 날 자동 복사)</span>
+        </label>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">🔄 매일 반복 루틴 관리</h3>
+        ${routineRows}
       </div>
 
       <div class="card">
@@ -439,28 +456,27 @@
       : "";
     postAction({ action: "toggle_task", taskId, done: nextDone, doneAt });
   }
-
   function addTask() {
     const title = document.getElementById("newTaskTitle").value.trim();
+    const isRoutine = document.getElementById("isRoutineChk").checked;
     if (!title) return;
     postAction({
       action: "add_task",
-      task: { id: "t_" + Date.now(), date: state.adminDate, childId: state.adminChild, title }
+      task: { id: "t_" + Date.now(), date: state.adminDate, childId: state.adminChild, title, isRoutine }
     });
   }
-
   function deleteTask(taskId, dateStr) {
     if (!isEditable(dateStr)) { alert("3일이 지난 숙제는 삭제할 수 없습니다."); return; }
-    if (confirm("이 숙제를 삭제할까요?")) {
-      postAction({ action: "delete_task", taskId });
+    if (confirm("이 숙제를 삭제할까요?")) postAction({ action: "delete_task", taskId });
+  }
+  function deleteRoutine(routineId) {
+    if (confirm("이 매일 반복 루틴을 삭제할까요? (내일부터 자동 생성되지 않습니다)")) {
+      postAction({ action: "delete_routine", routineId });
     }
   }
-
   function updateCheer() {
-    const msg = document.getElementById("cheerInput").value.trim();
-    postAction({ action: "update_cheer", message: msg });
+    postAction({ action: "update_cheer", message: document.getElementById("cheerInput").value.trim() });
   }
-
   function settleMonth(childId, month, count, amount) {
     const d = new Date();
     const paidAt = `${getToday()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
