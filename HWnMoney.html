@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>우리집 숙제 & 용돈 (PC 관리 웹)</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { margin: 0; background: #F3F4F6; color: #1F2937; }
+    header {
+      background: #4F46E5; color: #fff; padding: 16px 24px;
+      display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    header h1 { margin: 0; font-size: 20px; }
+    .status { font-size: 13px; color: #C8E6C9; margin-top: 4px; }
+    .status.error { color: #FFCDD2; }
+    .header-actions button {
+      background: rgba(255,255,255,0.2); color: #fff; border: none;
+      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: bold; margin-left: 8px;
+    }
+    .header-actions button:hover { background: rgba(255,255,255,0.3); }
+    .container { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+    .card {
+      background: #fff; border-radius: 14px; padding: 20px; margin-bottom: 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+    .cheer-box { background: #EEF2FF; border: 1px solid #C7D2FE; }
+    .cheer-box h3 { margin: 0 0 6px; color: #4F46E5; font-size: 15px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 680px) { .grid-2 { grid-template-columns: 1fr; } }
+    .profile-card {
+      display: flex; justify-content: space-between; align-items: center;
+      cursor: pointer; border: 2px solid transparent; transition: 0.15s;
+    }
+    .profile-card:hover { border-color: #4F46E5; transform: translateY(-2px); }
+    .badge {
+      background: #D1FAE5; color: #065F46; padding: 6px 14px;
+      border-radius: 999px; font-weight: bold; font-size: 14px;
+    }
+    .btn {
+      background: #4F46E5; color: #fff; border: none; padding: 10px 16px;
+      border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 14px;
+    }
+    .btn:disabled { background: #D1D5DB; cursor: not-allowed; }
+    .btn-outline {
+      background: #fff; color: #4F46E5; border: 1px solid #4F46E5;
+      padding: 10px 16px; border-radius: 8px; cursor: pointer; font-weight: bold;
+    }
+    .btn-danger {
+      background: transparent; color: #DC2626; border: none; cursor: pointer; font-weight: bold;
+    }
+    .btn-danger:disabled { color: #9CA3AF; cursor: not-allowed; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab {
+      padding: 8px 16px; border-radius: 999px; border: 1px solid #D1D5DB;
+      background: #fff; cursor: pointer; font-weight: bold;
+    }
+    .tab.active { background: #4F46E5; color: #fff; border-color: #4F46E5; }
+    .date-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #4F46E5; color: #fff; padding: 14px 18px; border-radius: 12px; margin-bottom: 12px;
+    }
+    .date-bar button {
+      background: rgba(255,255,255,0.2); color: #fff; border: none;
+      padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: bold;
+    }
+    .task-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px; border-radius: 10px; border: 1px solid #E5E7EB; margin-bottom: 8px;
+      background: #fff;
+    }
+    .task-row.done { background: #ECFDF5; border-color: #A7F3D0; }
+    .task-left { display: flex; align-items: center; gap: 12px; flex: 1; cursor: pointer; }
+    .task-left input[type="checkbox"] { width: 20px; height: 20px; cursor: pointer; }
+    input[type="text"], input[type="password"], input[type="date"] {
+      padding: 10px 12px; border: 1px solid #D1D5DB; border-radius: 8px; font-size: 14px; width: 100%;
+    }
+    .row-flex { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+    .list-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px; border: 1px solid #E5E7EB; border-radius: 10px; margin-bottom: 8px;
+      cursor: pointer; background: #fff;
+    }
+    .list-item:hover { background: #F9FAFB; border-color: #4F46E5; }
+    .muted { color: #6B7280; font-size: 13px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>우리집 숙제 & 용돈 (PC 관리)</h1>
+    <div id="syncStatus" class="status">동기화 대기 중...</div>
+  </div>
+  <div class="header-actions">
+    <button id="btnHome" style="display:none;" onclick="goHome()">처음으로</button>
+    <button onclick="loadData()">새로고침</button>
+  </div>
+</header>
+
+<div class="container" id="app"></div>
+
+<script>
+  const API_URL = "https://script.google.com/macros/s/AKfycbwcxux17SPIWC-DUYJDMGSvFkeZ3pskB41uQu-VD3xVr8yE36uj1Gxfw-HHOOmBkFBKGQ/exec";
+  const API_TOKEN = "my_family_secret_2026";
+  const PINS = { admin: "7426", hajun: "4569", bomi: "9632" };
+
+  let state = {
+    screen: "home", // home, child_pin, child, admin_pin, admin
+    selectedChildId: "",
+    viewMode: "day", // day, month, year
+    selectedDate: getToday(),
+    selectedMonth: getToday().slice(0, 7),
+    selectedYear: Number(getToday().slice(0, 4)),
+    adminDate: getToday(),
+    adminChild: "hajun",
+    data: {
+      children: [
+        { id: "hajun", name: "하준", school: "수지문정중" },
+        { id: "bomi", name: "봄이", school: "풍천초" }
+      ],
+      rewardPerTask: 200,
+      cheerMessage: "오늘도 화이팅! 숙제 끝내고 편하게 쉬자 😊",
+      tasks: [],
+      monthlySettlements: []
+    }
+  };
+
+  function getToday() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function shiftDate(dateStr, days) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + days);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  function shiftMonth(monthStr, delta) {
+    const [y, m] = monthStr.split('-').map(Number);
+    const dt = new Date(y, m - 1 + delta, 1);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function isEditable(dateStr) {
+    const today = new Date(getToday() + "T00:00:00");
+    const target = new Date(dateStr + "T00:00:00");
+    const diffDays = Math.floor((today - target) / (1000 * 60 * 60 * 24));
+    return diffDays >= 0 && diffDays <= 3;
+  }
+
+  function setStatus(msg, isErr = false) {
+    const el = document.getElementById("syncStatus");
+    el.textContent = msg;
+    el.className = isErr ? "status error" : "status";
+  }
+
+  async function loadData() {
+    setStatus("구글 시트 불러오는 중...");
+    try {
+      const res = await fetch(`${API_URL}?token=${encodeURIComponent(API_TOKEN)}`);
+      const json = await res.json();
+      if (json.ok && json.data) {
+        state.data = json.data;
+        setStatus("시트 연결됨 ✓");
+        render();
+      } else {
+        setStatus("연결 실패: " + (json.error || ""), true);
+      }
+    } catch (e) {
+      setStatus("연결 실패 (네트워크 또는 권한 확인)", true);
+    }
+  }
+
+  async function postAction(payload) {
+    setStatus("저장 중...");
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ ...payload, token: API_TOKEN })
+      });
+      const json = await res.json();
+      if (json.ok && json.data) {
+        state.data = json.data;
+        setStatus("저장 완료 ✓");
+        render();
+        return true;
+      } else {
+        setStatus("저장 실패", true);
+        alert("저장 실패: " + (json.error || "알 수 없는 오류"));
+        return false;
+      }
+    } catch (e) {
+      setStatus("저장 실패 (인터넷 확인)", true);
+      alert("저장 중 오류가 발생했습니다.");
+      return false;
+    }
+  }
+
+  function goHome() {
+    state.screen = "home";
+    render();
+  }
+
+  function render() {
+    const btnHome = document.getElementById("btnHome");
+    btnHome.style.display = state.screen === "home" ? "none" : "inline-block";
+    const app = document.getElementById("app");
+    const today = getToday();
+
+    if (state.screen === "home") {
+      const cards = state.data.children.map(c => {
+        const list = state.data.tasks.filter(t => t.childId === c.id && t.date === today);
+        const done = list.filter(t => t.done).length;
+        const icon = c.id === "hajun" ? "👦" : "👧";
+        return `
+          <div class="card profile-card" onclick="state.selectedChildId='${c.id}'; state.screen='child_pin'; render();">
+            <div>
+              <div style="font-size:20px; font-weight:bold;">${icon} ${c.name}</div>
+              <div class="muted" style="margin-top:4px;">${c.school} · 오늘 완료 ${done}/${list.length}개</div>
+            </div>
+            <div class="badge">${done * state.data.rewardPerTask}원</div>
+          </div>`;
+      }).join("");
+
+      app.innerHTML = `
+        <div class="card cheer-box">
+          <h3>📢 오늘의 응원 메시지</h3>
+          <div>${state.data.cheerMessage}</div>
+        </div>
+        <h3 style="margin:12px 0;">내 프로필을 선택하세요 (오늘: ${today})</h3>
+        <div class="grid-2">${cards}</div>
+        <div style="margin-top:20px;">
+          <button class="btn-outline" style="width:100%; padding:14px;" onclick="state.screen='admin_pin'; render();">
+            🔐 부모님 관리자 모드 (일별 숙제 등록 / 월 정산)
+          </button>
+        </div>
+      `;
+    } else if (state.screen === "child_pin" || state.screen === "admin_pin") {
+      const isAdmin = state.screen === "admin_pin";
+      const child = state.data.children.find(c => c.id === state.selectedChildId);
+      const title = isAdmin ? "부모님 관리자 비밀번호 입력" : `${child.name} 비밀번호 입력`;
+      const label = isAdmin ? "PIN 번호 (기본: 1234)" : "PIN 번호 4자리";
+      app.innerHTML = `
+        <div class="card" style="max-width:400px; margin:40px auto; text-align:center;">
+          <h3>${title}</h3>
+          <input type="password" id="pinInput" placeholder="${label}" onkeydown="if(event.key==='Enter') checkPin(${isAdmin})" />
+          <div id="pinErr" style="color:#DC2626; font-size:13px; margin-top:8px;"></div>
+          <div class="row-flex" style="justify-content:center; margin-top:16px;">
+            <button class="btn-outline" onclick="goHome()">취소</button>
+            <button class="btn" onclick="checkPin(${isAdmin})">확인</button>
+          </div>
+        </div>
+      `;
+      setTimeout(() => document.getElementById("pinInput")?.focus(), 50);
+    } else if (state.screen === "child") {
+      renderChildScreen(app);
+    } else if (state.screen === "admin") {
+      renderAdminScreen(app);
+    }
+  }
+
+  function checkPin(isAdmin) {
+    const val = document.getElementById("pinInput").value.trim();
+    const correct = isAdmin ? PINS.admin : PINS[state.selectedChildId];
+    if (val === correct) {
+      state.screen = isAdmin ? "admin" : "child";
+      render();
+    } else {
+      document.getElementById("pinErr").textContent = "비밀번호가 일치하지 않습니다.";
+    }
+  }
+
+  function renderChildScreen(app) {
+    const child = state.data.children.find(c => c.id === state.selectedChildId);
+    const tabs = `
+      <div class="tabs">
+        <button class="tab ${state.viewMode==='day'?'active':''}" onclick="state.viewMode='day'; render();">1일별</button>
+        <button class="tab ${state.viewMode==='month'?'active':''}" onclick="state.viewMode='month'; render();">월별</button>
+        <button class="tab ${state.viewMode==='year'?'active':''}" onclick="state.viewMode='year'; render();">연별</button>
+      </div>`;
+
+    let body = "";
+    if (state.viewMode === "day") {
+      const editable = isEditable(state.selectedDate);
+      const list = state.data.tasks.filter(t => t.childId === child.id && t.date === state.selectedDate);
+      const done = list.filter(t => t.done).length;
+      const rows = list.length === 0
+        ? `<div class="card muted" style="text-align:center;">이 날짜에 등록된 숙제가 없습니다.</div>`
+        : list.map(t => `
+          <div class="task-row ${t.done ? 'done' : ''}">
+            <div class="task-left" onclick="${editable ? `toggleTask('${t.id}', ${!t.done})` : ''}">
+              <input type="checkbox" ${t.done ? 'checked' : ''} ${editable ? '' : 'disabled'} onclick="event.stopPropagation(); ${editable ? `toggleTask('${t.id}', this.checked)` : ''}" />
+              <div>
+                <div style="font-weight:bold;">${t.title}</div>
+                ${t.done && t.doneAt ? `<div style="font-size:12px; color:#059669;">완료: ${t.doneAt} (+${state.data.rewardPerTask}원)</div>` : ''}
+              </div>
+            </div>
+          </div>`).join("");
+
+      body = `
+        <div class="date-bar">
+          <button onclick="state.selectedDate=shiftDate(state.selectedDate,-1); render();">◀ 1일 전</button>
+          <div style="text-align:center;">
+            <div style="font-size:18px; font-weight:bold;">${child.name} · ${state.selectedDate}</div>
+            <div style="font-size:12px; margin-top:4px; color:${editable ? '#A7F3D0' : '#FDE68A'};">
+              완료 ${done}/${list.length}개 (${done * state.data.rewardPerTask}원) · ${editable ? '수정 가능 (3일 이내)' : '🔒 수정 잠금 (3일 경과)'}
+            </div>
+          </div>
+          <button onclick="state.selectedDate=shiftDate(state.selectedDate,1); render();">1일 후 ▶</button>
+        </div>
+        ${rows}
+      `;
+    } else if (state.viewMode === "month") {
+      const mTasks = state.data.tasks.filter(t => t.childId === child.id && t.date.startsWith(state.selectedMonth));
+      const mDone = mTasks.filter(t => t.done).length;
+      const byDate = {};
+      mTasks.forEach(t => { (byDate[t.date] = byDate[t.date] || []).push(t); });
+      const dates = Object.keys(byDate).sort().reverse();
+      const rows = dates.length === 0
+        ? `<div class="card muted" style="text-align:center;">이 달에 등록된 숙제가 없습니다.</div>`
+        : dates.map(d => {
+            const list = byDate[d];
+            const dd = list.filter(x => x.done).length;
+            return `<div class="list-item" onclick="state.selectedDate='${d}'; state.viewMode='day'; render();">
+              <strong>${d}</strong>
+              <span style="color:#059669; font-weight:bold;">완료 ${dd}/${list.length}개 (${dd * state.data.rewardPerTask}원)</span>
+            </div>`;
+          }).join("");
+
+      body = `
+        <div class="card">
+          <div class="row-flex" style="justify-content:space-between;">
+            <button class="btn-outline" onclick="state.selectedMonth=shiftMonth(state.selectedMonth,-1); render();">◀ 이전 달</button>
+            <strong style="font-size:18px;">${state.selectedMonth}</strong>
+            <button class="btn-outline" onclick="state.selectedMonth=shiftMonth(state.selectedMonth,1); render();">다음 달 ▶</button>
+          </div>
+          <div class="muted" style="text-align:center;">월간 완료: ${mDone}/${mTasks.length}개 · 총 적립: ${mDone * state.data.rewardPerTask}원</div>
+        </div>
+        ${rows}
+      `;
+    } else {
+      const months = Array.from({ length: 12 }, (_, i) => i + 1).map(m => {
+        const mStr = `${state.selectedYear}-${String(m).padStart(2, '0')}`;
+        const list = state.data.tasks.filter(t => t.childId === child.id && t.date.startsWith(mStr));
+        const dd = list.filter(t => t.done).length;
+        return `<div class="list-item" onclick="state.selectedMonth='${mStr}'; state.viewMode='month'; render();">
+          <strong>${m}월</strong>
+          <span style="color:${dd>0?'#059669':'#6B7280'}; font-weight:bold;">완료 ${dd}/${list.length}개 (${dd * state.data.rewardPerTask}원)</span>
+        </div>`;
+      }).join("");
+      body = `
+        <div class="card">
+          <div class="row-flex" style="justify-content:space-between; margin:0;">
+            <button class="btn-outline" onclick="state.selectedYear--; render();">◀ ${state.selectedYear - 1}년</button>
+            <strong style="font-size:18px;">${state.selectedYear}년</strong>
+            <button class="btn-outline" onclick="state.selectedYear++; render();">${state.selectedYear + 1}년 ▶</button>
+          </div>
+        </div>
+        <div class="grid-2">${months}</div>
+      `;
+    }
+
+    app.innerHTML = tabs + body;
+  }
+
+  function renderAdminScreen(app) {
+    const thisMonth = state.adminDate.slice(0, 7);
+    const dayTasks = state.data.tasks.filter(t => t.date === state.adminDate);
+
+    const settleRows = state.data.children.map(c => {
+      const done = state.data.tasks.filter(t => t.childId === c.id && t.date.startsWith(thisMonth) && t.done).length;
+      const amt = done * state.data.rewardPerTask;
+      return `
+        <div class="row-flex" style="justify-content:space-between;">
+          <span><strong>${c.name}</strong>: ${done}개 완료 (${amt}원)</span>
+          <button class="btn" ${done === 0 ? 'disabled' : ''} onclick="settleMonth('${c.id}','${thisMonth}',${done},${amt})">정산 완료</button>
+        </div>`;
+    }).join("");
+
+    const taskRows = dayTasks.length === 0
+      ? `<div class="muted">이 날짜에 등록된 숙제가 없습니다.</div>`
+      : dayTasks.map(t => {
+          const name = (state.data.children.find(c => c.id === t.childId) || {}).name || t.childId;
+          const editable = isEditable(t.date);
+          return `
+            <div class="task-row">
+              <div>
+                <strong>[${name}] ${t.title}</strong>
+                <div class="muted">${t.date} · ${t.done ? '완료' : '진행중'}</div>
+              </div>
+              <button class="btn-danger" ${editable ? '' : 'disabled'} onclick="deleteTask('${t.id}','${t.date}')">
+                ${editable ? '삭제' : '잠금'}
+              </button>
+            </div>`;
+        }).join("");
+
+    app.innerHTML = `
+      <div class="card">
+        <h3 style="margin-top:0;">➕ 일별 새 숙제 등록</h3>
+        <div class="row-flex">
+          <input type="date" id="adminDateInput" value="${state.adminDate}" onchange="state.adminDate=this.value; render();" style="max-width:200px;" />
+          <button class="tab ${state.adminChild==='hajun'?'active':''}" onclick="state.adminChild='hajun'; render();">하준</button>
+          <button class="tab ${state.adminChild==='bomi'?'active':''}" onclick="state.adminChild='bomi'; render();">봄이</button>
+        </div>
+        <div class="row-flex">
+          <input type="text" id="newTaskTitle" placeholder="숙제 내용 (예: DYB 단어 암기)" onkeydown="if(event.key==='Enter') addTask()" />
+          <button class="btn" style="white-space:nowrap;" onclick="addTask()">추가</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">💰 ${thisMonth} 월별 용돈 정산</h3>
+        ${settleRows}
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">📢 응원 메시지 수정</h3>
+        <div class="row-flex" style="margin:0;">
+          <input type="text" id="cheerInput" value="${state.data.cheerMessage.replace(/"/g, '&quot;')}" />
+          <button class="btn" style="white-space:nowrap;" onclick="updateCheer()">저장</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">📋 ${state.adminDate} 등록된 숙제</h3>
+        ${taskRows}
+      </div>
+    `;
+  }
+
+  function toggleTask(taskId, nextDone) {
+    const d = new Date();
+    const doneAt = nextDone
+      ? `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+      : "";
+    postAction({ action: "toggle_task", taskId, done: nextDone, doneAt });
+  }
+
+  function addTask() {
+    const title = document.getElementById("newTaskTitle").value.trim();
+    if (!title) return;
+    postAction({
+      action: "add_task",
+      task: { id: "t_" + Date.now(), date: state.adminDate, childId: state.adminChild, title }
+    });
+  }
+
+  function deleteTask(taskId, dateStr) {
+    if (!isEditable(dateStr)) { alert("3일이 지난 숙제는 삭제할 수 없습니다."); return; }
+    if (confirm("이 숙제를 삭제할까요?")) {
+      postAction({ action: "delete_task", taskId });
+    }
+  }
+
+  function updateCheer() {
+    const msg = document.getElementById("cheerInput").value.trim();
+    postAction({ action: "update_cheer", message: msg });
+  }
+
+  function settleMonth(childId, month, count, amount) {
+    const d = new Date();
+    const paidAt = `${getToday()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    postAction({
+      action: "settle_month",
+      settlement: { month, childId, count, amount, paidAt }
+    }).then(ok => {
+      if (ok) alert(`${month} ${amount}원 정산 완료!`);
+    });
+  }
+
+  loadData();
+</script>
+</body>
+</html>
